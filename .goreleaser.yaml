@@ -1,0 +1,116 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: finterion
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: finterion
+    main: ./cmd/finterion
+    binary: finterion
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.ShortCommit}}
+      - -X main.date={{.Date}}
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: default
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        format: zip
+    files:
+      - LICENSE*
+      - README.md
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+snapshot:
+  name_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+# Homebrew tap (auto-published).
+brews:
+  - name: finterion
+    repository:
+      owner: finterion
+      name: homebrew-tap
+    homepage: https://finterion.com/cli
+    description: "Command-line interface for the Finterion trading platform"
+    license: "Apache-2.0"
+    install: |
+      bin.install "finterion"
+
+# Scoop bucket (auto-published).
+scoops:
+  - name: finterion
+    repository:
+      owner: finterion
+      name: scoop-bucket
+    homepage: https://finterion.com/cli
+    description: "Command-line interface for the Finterion trading platform"
+    license: Apache-2.0
+
+# Linux packages.
+nfpms:
+  - id: linux-pkgs
+    package_name: finterion
+    vendor: Finterion
+    homepage: https://finterion.com/cli
+    maintainer: Finterion Engineering <eng@finterion.com>
+    description: Command-line interface for the Finterion trading platform.
+    license: Apache-2.0
+    formats:
+      - deb
+      - rpm
+
+dockers:
+  - image_templates:
+      - "ghcr.io/finterion/cli:{{ .Version }}"
+      - "ghcr.io/finterion/cli:latest"
+    dockerfile: Dockerfile
+    use: buildx
+    build_flag_templates:
+      - "--platform=linux/amd64"
+
+# Cosign signatures on the checksums file.
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    args:
+      - "sign-blob"
+      - "--yes"
+      - "--output-signature=${signature}"
+      - "${artifact}"
+
+release:
+  github:
+    owner: finterion
+    name: cli
+  draft: false
+  prerelease: auto

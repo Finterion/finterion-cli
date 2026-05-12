@@ -1,0 +1,14 @@
+# Build artifacts
+finterion
+finterion.exe
+dist/
+
+# Local creds (just in case someone runs the CLI from inside the repo)
+credentials
+config.yaml
+
+# Editor
+.vscode/
+.idea/
+*.swp
+.DS_Store

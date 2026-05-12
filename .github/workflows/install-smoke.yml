@@ -1,0 +1,41 @@
+# Scorecard / install-script smoke test.
+#
+# Tags push only — runs *after* the release workflow has uploaded artifacts.
+# Installs the freshly published CLI on each OS and asserts `finterion --version`.
+name: install-smoke
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag to install (e.g. v0.1.0). Defaults to latest."
+        required: false
+        default: ""
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Install via get.finterion.com script
+        env:
+          FINTERION_VERSION: ${{ github.event.inputs.version || github.event.release.tag_name || 'latest' }}
+        run: |
+          curl -sSL https://get.finterion.com/cli | sh
+          "$HOME/.finterion/bin/finterion" --version
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Install via get.finterion.com PowerShell script
+        env:
+          FINTERION_VERSION: ${{ github.event.inputs.version || github.event.release.tag_name || 'latest' }}
+        shell: pwsh
+        run: |
+          iwr https://get.finterion.com/cli.ps1 | iex
+          & "$env:LOCALAPPDATA\Finterion\bin\finterion.exe" --version
