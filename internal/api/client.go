@@ -27,6 +27,7 @@ type Client struct {
 	token      string
 	userAgent  string
 	httpClient *http.Client
+	timeout    time.Duration
 }
 
 // Options configures a new Client.
@@ -43,9 +44,12 @@ func New(opts Options) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse api url: %w", err)
 	}
+	if u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("api url must have a host and no credentials, query, or fragment")
+	}
 	if u.Scheme != "https" {
 		host := u.Hostname()
-		if host != "localhost" && host != "127.0.0.1" && host != "::1" {
+		if u.Scheme != "http" || (host != "localhost" && host != "127.0.0.1" && host != "::1") {
 			return nil, fmt.Errorf("api url must use https (got %s)", u.Scheme)
 		}
 	}
@@ -57,8 +61,12 @@ func New(opts Options) (*Client, error) {
 		baseURL:   u,
 		token:     opts.Token,
 		userAgent: opts.UserAgent,
+		timeout:   timeout,
 		httpClient: &http.Client{
 			Timeout: 0, // we set per-request via context; uploads have no idle timeout
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 			Transport: &http.Transport{
 				ResponseHeaderTimeout: timeout,
 			},
@@ -84,17 +92,25 @@ func (c *Client) UserAgent() string { return c.userAgent }
 
 // APIError represents a non-2xx response.
 type APIError struct {
-	Status     int
-	RequestID  string
-	Method     string
-	Path       string
-	Body       string
-	ParsedCode string `json:"code,omitempty"`
-	ParsedMsg  string `json:"message,omitempty"`
+	Status           int
+	RequestID        string
+	Method           string
+	Path             string
+	Body             string
+	ParsedCode       string `json:"code,omitempty"`
+	ParsedMsg        string `json:"message,omitempty"`
+	OAuthError       string `json:"error,omitempty"`
+	OAuthDescription string `json:"error_description,omitempty"`
 }
 
 func (e *APIError) Error() string {
 	msg := e.ParsedMsg
+	if msg == "" {
+		msg = e.OAuthDescription
+	}
+	if msg == "" {
+		msg = e.OAuthError
+	}
 	if msg == "" {
 		msg = strings.TrimSpace(e.Body)
 	}
@@ -127,6 +143,8 @@ func IsRetryable(err error) bool {
 
 // Do executes a request with auth + standard headers.
 func (c *Client) Do(ctx context.Context, method, path string, body any, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
 	var (
 		reqBody io.Reader
 		ct      string
@@ -140,8 +158,14 @@ func (c *Client) Do(ctx context.Context, method, path string, body any, out any)
 		ct = "application/json"
 	}
 
+	relative, err := url.Parse(path)
+	if err != nil || relative.IsAbs() || relative.Host != "" || relative.Fragment != "" {
+		return fmt.Errorf("invalid API request path %q", path)
+	}
 	full := *c.baseURL
-	full.Path = strings.TrimRight(full.Path, "/") + "/" + strings.TrimLeft(path, "/")
+	full.Path = strings.TrimRight(full.Path, "/") + "/" + strings.TrimLeft(relative.Path, "/")
+	full.RawPath = ""
+	full.RawQuery = relative.RawQuery
 
 	req, err := http.NewRequestWithContext(ctx, method, full.String(), reqBody)
 	if err != nil {
@@ -155,7 +179,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body any, out any)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		ae := &APIError{
 			Status:    resp.StatusCode,
@@ -169,7 +193,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body any, out any)
 	}
 
 	if out != nil {
-		if err := json.NewDecoder(resp.Body).Decode(out); err != nil && err != io.EOF {
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 			return fmt.Errorf("decode response: %w", err)
 		}
 	} else {

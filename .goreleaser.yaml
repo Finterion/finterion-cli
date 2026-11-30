@@ -3,10 +3,6 @@ version: 2
 
 project_name: finterion
 
-before:
-  hooks:
-    - go mod tidy
-
 builds:
   - id: finterion
     main: ./cmd/finterion
@@ -33,7 +29,7 @@ archives:
     name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
-        format: zip
+        formats: [zip]
     files:
       - LICENSE*
       - README.md
@@ -43,7 +39,7 @@ checksum:
   algorithm: sha256
 
 snapshot:
-  name_template: "{{ incpatch .Version }}-snapshot"
+  version_template: "{{ incpatch .Version }}-snapshot"
 
 changelog:
   sort: asc
@@ -54,63 +50,20 @@ changelog:
       - "^test:"
       - "^chore:"
 
-# Homebrew tap (auto-published).
-brews:
-  - name: finterion
-    repository:
-      owner: finterion
-      name: homebrew-tap
-    homepage: https://finterion.com/cli
-    description: "Command-line interface for the Finterion trading platform"
-    license: "Apache-2.0"
-    install: |
-      bin.install "finterion"
-
-# Scoop bucket (auto-published).
-scoops:
-  - name: finterion
-    repository:
-      owner: finterion
-      name: scoop-bucket
-    homepage: https://finterion.com/cli
-    description: "Command-line interface for the Finterion trading platform"
-    license: Apache-2.0
-
-# Linux packages.
-nfpms:
-  - id: linux-pkgs
-    package_name: finterion
-    vendor: Finterion
-    homepage: https://finterion.com/cli
-    maintainer: Finterion Engineering <eng@finterion.com>
-    description: Command-line interface for the Finterion trading platform.
-    license: Apache-2.0
-    formats:
-      - deb
-      - rpm
-
-dockers:
-  - image_templates:
-      - "ghcr.io/finterion/cli:{{ .Version }}"
-      - "ghcr.io/finterion/cli:latest"
-    dockerfile: Dockerfile
-    use: buildx
-    build_flag_templates:
-      - "--platform=linux/amd64"
-
 # Cosign signatures on the checksums file.
 signs:
   - cmd: cosign
     artifacts: checksum
+    signature: "${artifact}.sigstore.json"
     args:
       - "sign-blob"
       - "--yes"
-      - "--output-signature=${signature}"
+      - "--bundle=${signature}"
       - "${artifact}"
 
 release:
-  github:
-    owner: finterion
-    name: cli
   draft: false
   prerelease: auto
+  extra_files:
+    - glob: install/install.sh
+    - glob: install/install.ps1

@@ -2,24 +2,63 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
 )
 
-// Me is the response shape for GET /v1/me (user-service).
+// Me is the gateway's GET /web/me identity and membership response.
 type Me struct {
-	UserID int64  `json:"user_id"`
-	Email  string `json:"email"`
-	OrgID  int64  `json:"org_id"`
-	Name   string `json:"name,omitempty"`
+	UserID        int64                    `json:"user_id"`
+	Email         string                   `json:"email"`
+	Username      string                   `json:"username"`
+	Organizations []OrganizationMembership `json:"organizations"`
+}
+
+type OrganizationMembership struct {
+	ID          int64    `json:"id"`
+	Permissions []string `json:"permissions"`
+}
+
+type Organization struct {
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Title       string   `json:"title"`
+	Permissions []string `json:"permissions,omitempty"`
 }
 
 // GetMe returns the authenticated user.
 func (c *Client) GetMe(ctx context.Context) (*Me, error) {
 	var out Me
-	if err := c.Do(ctx, http.MethodGet, "/v1/me", nil, &out); err != nil {
+	if err := c.Do(ctx, http.MethodGet, "/web/me", nil, &out); err != nil {
 		return nil, err
 	}
+	if out.UserID <= 0 {
+		return nil, fmt.Errorf("identity response is missing a valid user_id")
+	}
 	return &out, nil
+}
+
+// OrganizationsFor resolves names only for memberships from the identity endpoint.
+func (c *Client) OrganizationsFor(ctx context.Context, me *Me) ([]Organization, error) {
+	organizations := make([]Organization, 0, len(me.Organizations))
+	seen := make(map[int64]bool)
+	for _, membership := range me.Organizations {
+		if membership.ID <= 0 || seen[membership.ID] {
+			return nil, fmt.Errorf("identity response contains an invalid or duplicate organization ID")
+		}
+		seen[membership.ID] = true
+		var org Organization
+		if err := c.Do(ctx, http.MethodGet, "/web/me/organizations/"+strconv.FormatInt(membership.ID, 10), nil, &org); err != nil {
+			return nil, err
+		}
+		if org.ID != membership.ID {
+			return nil, fmt.Errorf("organization response ID does not match requested membership")
+		}
+		org.Permissions = membership.Permissions
+		organizations = append(organizations, org)
+	}
+	return organizations, nil
 }
 
 // Limits describes per-account upload limits returned by /v1/me/limits.
@@ -42,11 +81,11 @@ func (c *Client) GetLimits(ctx context.Context) (*Limits, error) {
 // StudyCreateRequest matches the manifest contract negotiated with the
 // order-service team. Only the fields we are confident about are included.
 type StudyCreateRequest struct {
-	StudyID     string            `json:"study_id,omitempty"` // attach to existing
-	AlgorithmID string            `json:"algorithm_id"`
-	Name        string            `json:"name,omitempty"`
-	Tags        []string          `json:"tags,omitempty"`
-	Metadata    map[string]any    `json:"metadata,omitempty"`
+	StudyID     string             `json:"study_id,omitempty"` // attach to existing
+	AlgorithmID string             `json:"algorithm_id"`
+	Name        string             `json:"name,omitempty"`
+	Tags        []string           `json:"tags,omitempty"`
+	Metadata    map[string]any     `json:"metadata,omitempty"`
 	Artifacts   []ExpectedArtifact `json:"artifacts,omitempty"`
 }
 

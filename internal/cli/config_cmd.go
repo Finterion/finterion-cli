@@ -79,6 +79,8 @@ func readConfigKey(cfg *config.Config, key string) (string, bool) {
 		return cfg.Profile.Email, true
 	case "org_id":
 		return fmt.Sprint(cfg.Profile.OrgID), true
+	case "org_name":
+		return cfg.Profile.OrgName, true
 	case "user_id":
 		return fmt.Sprint(cfg.Profile.UserID), true
 	case "output":
@@ -103,11 +105,12 @@ func writeConfigKey(cfg *config.Config, key, value string) error {
 
 func allConfigKeys(cfg *config.Config) map[string]string {
 	return map[string]string{
-		"profile": cfg.ProfileName,
-		"api_url": cfg.Profile.APIURL,
-		"email":   cfg.Profile.Email,
-		"org_id":  fmt.Sprint(cfg.Profile.OrgID),
-		"user_id": fmt.Sprint(cfg.Profile.UserID),
-		"output":  cfg.Output,
+		"profile":  cfg.ProfileName,
+		"api_url":  cfg.Profile.APIURL,
+		"email":    cfg.Profile.Email,
+		"org_id":   fmt.Sprint(cfg.Profile.OrgID),
+		"org_name": cfg.Profile.OrgName,
+		"user_id":  fmt.Sprint(cfg.Profile.UserID),
+		"output":   cfg.Output,
 	}
 }

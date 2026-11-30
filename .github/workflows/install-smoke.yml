@@ -1,18 +1,23 @@
-# Scorecard / install-script smoke test.
-#
-# Tags push only — runs *after* the release workflow has uploaded artifacts.
-# Installs the freshly published CLI on each OS and asserts `finterion --version`.
 name: install-smoke
 
 on:
-  release:
-    types: [published]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       version:
-        description: "Version tag to install (e.g. v0.1.0). Defaults to latest."
-        required: false
-        default: ""
+        description: "Version tag to install (e.g. v0.1.1), or latest."
+        default: latest
+
+permissions:
+  contents: read
+
+env:
+  FINTERION_VERSION: ${{ inputs.version }}
+  RELEASES_URL: https://github.com/${{ github.repository }}/releases
 
 jobs:
   unix:
@@ -22,20 +27,34 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Install via get.finterion.com script
-        env:
-          FINTERION_VERSION: ${{ github.event.inputs.version || github.event.release.tag_name || 'latest' }}
+      - name: Install from the public GitHub release
         run: |
-          curl -sSL https://get.finterion.com/cli | sh
-          "$HOME/.finterion/bin/finterion" --version
+          base="$RELEASES_URL/download/$FINTERION_VERSION"
+          if [ "$FINTERION_VERSION" = latest ]; then base="$RELEASES_URL/latest/download"; fi
+          curl -fsSL --retry 4 "$base/install.sh" -o "$RUNNER_TEMP/install.sh"
+          sh "$RUNNER_TEMP/install.sh"
+          output=$("$HOME/.finterion/bin/finterion" --version)
+          echo "$output"
+          if [ "$FINTERION_VERSION" != latest ]; then
+            case "$output" in *"version ${FINTERION_VERSION#v} "*) ;; *) exit 1 ;; esac
+          fi
 
   windows:
     runs-on: windows-latest
     steps:
-      - name: Install via get.finterion.com PowerShell script
-        env:
-          FINTERION_VERSION: ${{ github.event.inputs.version || github.event.release.tag_name || 'latest' }}
+      - name: Install from the public GitHub release
         shell: pwsh
         run: |
-          iwr https://get.finterion.com/cli.ps1 | iex
-          & "$env:LOCALAPPDATA\Finterion\bin\finterion.exe" --version
+          $base = if ($env:FINTERION_VERSION -eq 'latest') {
+            "$env:RELEASES_URL/latest/download"
+          } else {
+            "$env:RELEASES_URL/download/$env:FINTERION_VERSION"
+          }
+          Invoke-WebRequest "$base/install.ps1" -OutFile "$env:RUNNER_TEMP/install.ps1" -MaximumRetryCount 4
+          & "$env:RUNNER_TEMP/install.ps1"
+          $output = & "$env:LOCALAPPDATA\Finterion\bin\finterion.exe" --version
+          Write-Host $output
+          $version = $env:FINTERION_VERSION -replace '^v', ''
+          if ($LASTEXITCODE -ne 0 -or ($version -ne 'latest' -and $output -notlike "*version $version *")) {
+            throw "Unexpected CLI version: $output"
+          }

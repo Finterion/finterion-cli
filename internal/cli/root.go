@@ -8,6 +8,7 @@ import (
 	"github.com/finterion/cli/internal/config"
 	"github.com/finterion/cli/internal/ui"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 // BuildInfo is filled in by the main package from -ldflags.
@@ -35,14 +36,6 @@ func NewRootCommand(bi BuildInfo) *cobra.Command {
 		SilenceErrors: false,
 		Version:       fmt.Sprintf("%s (commit %s, built %s)", bi.Version, bi.Commit, bi.Date),
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			ui.Configure(ui.Options{
-				NoColor:   noColor || os.Getenv("NO_COLOR") != "",
-				Verbosity: verbosity,
-				Output:    outputFlag,
-				Stdout:    cmd.OutOrStdout(),
-				Stderr:    cmd.ErrOrStderr(),
-			})
-
 			cfg, err := config.Load(config.LoadOptions{
 				ProfileOverride: profileFlag,
 				APIURLOverride:  apiURL,
@@ -51,6 +44,13 @@ func NewRootCommand(bi BuildInfo) *cobra.Command {
 			if err != nil {
 				return ExitWrap(ExitDataErr, err, "load config")
 			}
+			ui.Configure(ui.Options{
+				NoColor:   noColor || os.Getenv("NO_COLOR") != "",
+				Verbosity: verbosity,
+				Output:    cfg.Output,
+				Stdout:    cmd.OutOrStdout(),
+				Stderr:    cmd.ErrOrStderr(),
+			})
 			ctx := config.WithConfig(cmd.Context(), cfg)
 			ctx = withBuildInfo(ctx, bi)
 			cmd.SetContext(ctx)
@@ -69,10 +69,33 @@ func NewRootCommand(bi BuildInfo) *cobra.Command {
 		newLoginCommand(),
 		newLogoutCommand(),
 		newWhoamiCommand(),
+		newOrganizationCommand(),
 		newBacktestCommand(),
 		newConfigCommand(),
 		newProfilesCommand(),
 	)
+
+	defaultHelp := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if cmd == root {
+			color := false
+			width := 0
+			if out, ok := cmd.OutOrStdout().(*os.File); ok && term.IsTerminal(int(out.Fd())) {
+				color = !noColor && os.Getenv("NO_COLOR") == "" &&
+					os.Getenv("TERM") != "dumb"
+				columns, _, err := term.GetSize(int(out.Fd()))
+				if err != nil {
+					cmd.PrintErrf("Warning: cannot read terminal size; using an 80-column help layout: %v\n", err)
+				} else {
+					width = columns
+				}
+			}
+			description := cmd.Long
+			cmd.Long = helpBannerForWidth(color, width) + "\n\n" + description
+			defer func() { cmd.Long = description }()
+		}
+		defaultHelp(cmd, args)
+	})
 
 	return root
 }

@@ -1,16 +1,23 @@
 #!/bin/sh
 # Finterion CLI installer for macOS and Linux.
-# Usage: curl -sSL https://get.finterion.com/cli | sh
+# Download this script from https://github.com/Finterion/finterion-cli/releases.
 #
 # Honoured environment variables:
 #   FINTERION_VERSION   pin a version (default: latest)
 #   FINTERION_PREFIX    install prefix (default: $HOME/.finterion)
-#   FINTERION_DOWNLOADS download host (default: https://downloads.finterion.com)
+#   FINTERION_DOWNLOADS optional mirror serving /cli/<version>/<asset>
 set -eu
 
 VERSION="${FINTERION_VERSION:-latest}"
 PREFIX="${FINTERION_PREFIX:-$HOME/.finterion}"
-DOWNLOADS="${FINTERION_DOWNLOADS:-https://downloads.finterion.com}"
+RELEASES="https://github.com/Finterion/finterion-cli/releases"
+if [ -n "${FINTERION_DOWNLOADS:-}" ]; then
+  base="${FINTERION_DOWNLOADS}/cli/${VERSION}"
+elif [ "$VERSION" = latest ]; then
+  base="$RELEASES/latest/download"
+else
+  base="$RELEASES/download/$VERSION"
+fi
 BIN_DIR="$PREFIX/bin"
 
 # ---- detect OS / arch ----
@@ -30,15 +37,15 @@ esac
 
 # ---- download ----
 asset="finterion_${os}_${arch}.tar.gz"
-url="${DOWNLOADS}/cli/${VERSION}/${asset}"
-sums_url="${DOWNLOADS}/cli/${VERSION}/checksums.txt"
+url="$base/$asset"
+sums_url="$base/checksums.txt"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Downloading ${url}"
-curl --fail --location --silent --show-error -o "$tmp/$asset" "$url"
-curl --fail --location --silent --show-error -o "$tmp/checksums.txt" "$sums_url"
+curl --fail --location --silent --show-error --retry 4 -o "$tmp/$asset" "$url"
+curl --fail --location --silent --show-error --retry 4 -o "$tmp/checksums.txt" "$sums_url"
 
 # ---- verify SHA-256 ----
 expected=$(grep " $asset\$" "$tmp/checksums.txt" | awk '{print $1}')

@@ -18,20 +18,21 @@ const (
 	DefaultAPIURL  = "https://api.finterion.com"
 	DefaultOutput  = "text"
 
-	envPrefix      = "FINTERION_"
-	envToken       = "FINTERION_TOKEN"
-	envAPIURL      = "FINTERION_API_URL"
-	envProfile     = "FINTERION_PROFILE"
-	envOutput      = "FINTERION_OUTPUT"
-	envConfigDir   = "FINTERION_CONFIG_DIR"
+	envPrefix    = "FINTERION_"
+	envToken     = "FINTERION_TOKEN"
+	envAPIURL    = "FINTERION_API_URL"
+	envProfile   = "FINTERION_PROFILE"
+	envOutput    = "FINTERION_OUTPUT"
+	envConfigDir = "FINTERION_CONFIG_DIR"
 )
 
 // Profile is a single named environment.
 type Profile struct {
-	APIURL string `yaml:"api_url"`
-	UserID int64  `yaml:"user_id,omitempty"`
-	Email  string `yaml:"email,omitempty"`
-	OrgID  int64  `yaml:"org_id,omitempty"`
+	APIURL  string `yaml:"api_url"`
+	UserID  int64  `yaml:"user_id,omitempty"`
+	Email   string `yaml:"email,omitempty"`
+	OrgID   int64  `yaml:"org_id,omitempty"`
+	OrgName string `yaml:"org_name,omitempty"`
 }
 
 // File is the on-disk shape of config.yaml.
@@ -42,12 +43,12 @@ type File struct {
 
 // Config is the in-memory resolved configuration for one command invocation.
 type Config struct {
-	File           File
-	ProfileName    string
-	Profile        Profile
-	Output         string
-	configPath     string
-	configDir      string
+	File        File
+	ProfileName string
+	Profile     Profile
+	Output      string
+	configPath  string
+	configDir   string
 }
 
 // LoadOptions are command-line overrides that beat env vars and the file.

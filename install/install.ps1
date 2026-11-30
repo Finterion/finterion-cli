@@ -1,16 +1,23 @@
 # Finterion CLI installer for Windows (PowerShell 5.1+ / 7+).
-# Usage: iwr https://get.finterion.com/cli.ps1 | iex
+# Download this script from https://github.com/Finterion/finterion-cli/releases.
 #
 # Honoured environment variables:
 #   FINTERION_VERSION   pin a version (default: latest)
 #   FINTERION_PREFIX    install prefix (default: $env:LOCALAPPDATA\Finterion)
-#   FINTERION_DOWNLOADS download host (default: https://downloads.finterion.com)
+#   FINTERION_DOWNLOADS optional mirror serving /cli/<version>/<asset>
 
 $ErrorActionPreference = 'Stop'
 
 $Version   = if ($env:FINTERION_VERSION)  { $env:FINTERION_VERSION }  else { 'latest' }
 $Prefix    = if ($env:FINTERION_PREFIX)   { $env:FINTERION_PREFIX }   else { Join-Path $env:LOCALAPPDATA 'Finterion' }
-$Downloads = if ($env:FINTERION_DOWNLOADS) { $env:FINTERION_DOWNLOADS } else { 'https://downloads.finterion.com' }
+$Releases  = 'https://github.com/Finterion/finterion-cli/releases'
+$Base      = if ($env:FINTERION_DOWNLOADS) {
+  "$env:FINTERION_DOWNLOADS/cli/$Version"
+} elseif ($Version -eq 'latest') {
+  "$Releases/latest/download"
+} else {
+  "$Releases/download/$Version"
+}
 
 # ---- detect arch ----
 switch ($env:PROCESSOR_ARCHITECTURE) {
@@ -20,8 +27,8 @@ switch ($env:PROCESSOR_ARCHITECTURE) {
 }
 
 $asset    = "finterion_windows_${arch}.zip"
-$url      = "$Downloads/cli/$Version/$asset"
-$sumsUrl  = "$Downloads/cli/$Version/checksums.txt"
+$url      = "$Base/$asset"
+$sumsUrl  = "$Base/checksums.txt"
 $tmp      = Join-Path ([System.IO.Path]::GetTempPath()) ([System.Guid]::NewGuid())
 New-Item -ItemType Directory -Path $tmp | Out-Null
 

@@ -1,47 +1,111 @@
 # finterion CLI
 
 The Finterion platform command-line interface — a single static binary
-for macOS, Linux, and Windows. See [`docs/design.md`](docs/design.md) for
-the full Phase 1 design.
+for macOS, Linux, and Windows.
 
 ## Install
 
-### Homebrew (macOS, Linux)
+Download the archive for your OS and architecture (`amd64` for Intel/AMD,
+`arm64` for Apple Silicon and other ARM64 systems) from
+[GitHub Releases](https://github.com/Finterion/finterion-cli/releases/latest).
+Verify its SHA-256 against `checksums.txt`, extract it, and put the `finterion`
+binary (`finterion.exe` on Windows) on your PATH.
+
+Alternatively, download and run the installer for your platform. It checks
+the archive against the published SHA-256 before installing it.
+
+### macOS and Linux
 ```sh
-brew install finterion/tap/finterion
+curl -fsSLo install.sh https://github.com/Finterion/finterion-cli/releases/latest/download/install.sh
+sh install.sh
 ```
 
-### Scoop (Windows)
+### Windows (PowerShell)
 ```powershell
-scoop bucket add finterion https://github.com/finterion/scoop-bucket
-scoop install finterion
+Invoke-WebRequest https://github.com/Finterion/finterion-cli/releases/latest/download/install.ps1 -OutFile install.ps1
+.\install.ps1
 ```
 
-### Shell installer
-```sh
-curl -sSL https://get.finterion.com/cli | sh
-```
-
-```powershell
-iwr https://get.finterion.com/cli.ps1 | iex
-```
-
-### Docker
-```sh
-docker run --rm -e FINTERION_TOKEN=$FINTERION_TOKEN \
-  -v "$PWD":/work -w /work \
-  ghcr.io/finterion/cli:latest backtest upload ./run.iafbt
-```
+Run `finterion --version` to confirm the installation (on Windows, open a
+new shell so it picks up the PATH change).
 
 ## Quick start
 
+Run `finterion --help` (or `finterion help`) for the FINTERION banner and
+command list. The banner uses cyan block lettering with a shaded offset,
+a blue-and-gold half-block emblem, and a dark framed background. It matches
+the supplied PowerShell artwork in terminals at least 148 columns wide.
+Narrower terminals reduce padding and remove the frame or emblem as needed,
+keeping the large block lettering. Below 102 columns, the lettering uses
+narrower blocks at the same seven-row height; the emblem appears alongside
+it when space permits. At 80 columns the full frame and emblem are retained:
+only empty emblem columns are cropped, and thin edge shadows keep the
+lettering distinct without removing any foreground pixels.
+Only terminals below 51 columns use the small logo
+and title fallback. The width is measured each time help is printed, so
+rerun `--help` after resizing the terminal.
+No PowerShell installation is required.
+Redirected output uses an 80-column layout. Redirected output, `--no-color`,
+and `NO_COLOR` keep the artwork monochrome without changing the terminal
+background. Subcommand help stays compact. With Docker, add `-t` to
+`docker run` to enable terminal size and color detection.
+
 ```sh
-finterion login                       # paste your PAT (created in the web UI)
-finterion whoami                      # confirm
+finterion login                       # choose browser or PAT, then organization
+finterion whoami                      # confirm account and active organization
+finterion organization list
+finterion organization select <id-or-name>
 finterion backtest upload ./run.iafbt # upload a study
 finterion backtest list
 finterion backtest get r-9f3a
 ```
+
+## Login and organizations
+
+```sh
+finterion login --browser
+finterion login --pat
+finterion login --browser --no-open --organization <id-or-name>
+finterion login --token-stdin --organization <id-or-name> < /secure/path/token
+```
+
+Browser login prints a short verification code and opens the website. Sign in
+there (including MFA), check that the displayed code matches your terminal,
+then explicitly approve the CLI. The terminal receives a 30-day personal
+access token; neither your password nor your browser session is copied into
+the CLI. `--no-open` lets you open the printed URL on another device.
+The browser flow requires the new device-authorization backend, gateway routes,
+database migration, and approval page to be deployed together.
+The backend uses `CLI_FRONTEND_URL` for the website destination; local
+Compose sets it to `http://localhost:3000`. See the platform's CLI
+architecture for rollout and rate-limit details.
+
+PAT login accepts a token from `FINTERION_TOKEN`, hidden interactive input
+(`--pat`), or `--token-stdin`. Never pass a token as a command-line argument.
+`FINTERION_TOKEN` overrides stored credentials for subsequent commands; unset
+it when switching to a saved browser login.
+
+After authentication, one organization is selected automatically. Multiple
+memberships show a numbered picker; use `--organization` in non-interactive
+or JSON mode. Accounts without memberships can sign in, but must create or
+join an organization on the website before selecting one.
+
+Account and organization-name reads use `/web/me` and
+`/web/me/organizations/{id}`. These routes support PATs; this does not
+enable PAT authentication for the still-draft backtest API routes.
+
+```sh
+finterion organization list --output json
+finterion org select <id-or-name>
+finterion config get org_id
+finterion whoami --output json
+```
+
+`org` and `organizations` alias `organization`. Selection is validated against
+the signed-in account's memberships and saved per profile, without changing
+other profiles or the website's default organization. An asterisk marks the
+current selection in the list; `whoami` reports `current_organization_id` in
+JSON. Selection does not grant membership or change server-side permissions.
 
 ## Configuration
 
@@ -53,20 +117,57 @@ finterion backtest get r-9f3a
 
 Tokens are stored in the OS keyring (Keychain / Credential Manager /
 Secret Service). On headless systems the CLI falls back to a `0600`
-credentials file in the same directory and prints a one-time warning.
+credentials file in the same directory and warns when login uses that fallback.
+The non-secret profile records the account and selected `org_id`/`org_name`.
 
 ## Build from source
+
+Run these commands from the CLI repository directory. Native builds require
+Go 1.20 or newer.
 
 ```sh
 go build ./cmd/finterion
 ./finterion --help
 ```
 
-For releases, [GoReleaser](https://goreleaser.com) drives the full
-matrix:
+To build and run with Docker instead (no local Go installation required):
 
 ```sh
-goreleaser release --clean
+docker build -t finterion-cli:local .
+docker run --rm finterion-cli:local --help
+docker run --rm finterion-cli:local --version
+```
+
+For authenticated container commands, supply an existing PAT through
+`FINTERION_TOKEN`; interactive login does not persist across disposable
+containers. Mount the upload directory so the CLI can read it:
+
+```sh
+docker run --rm -e FINTERION_TOKEN \
+  -v "$PWD":/work:ro -w /work \
+  finterion-cli:local backtest upload ./run.iafbt
+```
+
+To persist browser login on Linux, mount a writable configuration directory:
+
+```sh
+mkdir -p "$HOME/.config/finterion"
+docker run --rm -it --user "$(id -u):$(id -g)" \
+  -e FINTERION_CONFIG_DIR=/config \
+  -v "$HOME/.config/finterion":/config \
+  finterion-cli:local login --browser --no-open
+```
+
+Use the same configuration mount and user for subsequent container commands.
+
+The release workflow runs [GoReleaser](https://goreleaser.com) when a `v*`
+tag is pushed. It publishes the archives, signed checksums, and installers
+to GitHub Releases. To validate the build locally without publishing:
+
+```sh
+go test ./...
+goreleaser check
+goreleaser release --snapshot --clean --skip=publish,sign
 ```
 
 ## Project layout
@@ -80,8 +181,8 @@ internal/config       config.yaml + profile resolution
 internal/iafbt        .iafbt folder reader + manifest validator
 internal/upload       streaming, retrying, parallel artifact uploader
 internal/ui           progress bars, JSON/text output
-install/              install.sh + install.ps1 served from get.finterion.com
-.goreleaser.yaml      brew tap, scoop bucket, deb/rpm, docker, cosign
+install/              install.sh + install.ps1 published to GitHub Releases
+.goreleaser.yaml      release archives, checksums, cosign
 Dockerfile            distroless image
 ```
 

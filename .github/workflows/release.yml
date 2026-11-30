@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write   # create the GitHub Release + upload assets
-  packages: write   # push the Docker image to ghcr.io
   id-token: write   # cosign keyless signing via Sigstore
 
 jobs:
@@ -23,28 +22,23 @@ jobs:
           go-version: stable
           cache: true
 
-      - uses: sigstore/cosign-installer@v3
+      - run: go test ./...
 
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@v4
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
-          version: latest
+          version: v2.20.3
           args: release --clean
         env:
-          # Default GITHUB_TOKEN can publish to this repo, but the Homebrew tap
-          # and Scoop bucket live in *separate* repos — provide a PAT with
-          # `repo` scope for those (create as repo secret HOMEBREW_TAP_TOKEN).
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          SCOOP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+  install-smoke:
+    needs: goreleaser
+    permissions:
+      contents: read
+    uses: ./.github/workflows/install-smoke.yml
+    with:
+      version: ${{ github.ref_name }}
