@@ -7,6 +7,7 @@ for macOS, Linux, and Windows.
 
 Download the archive for your OS and architecture (`amd64` for Intel/AMD,
 `arm64` for Apple Silicon and other ARM64 systems) from
+[finterion.com/cli](https://finterion.com/cli) or
 [GitHub Releases](https://github.com/Finterion/finterion-cli/releases/latest).
 Verify its SHA-256 against `checksums.txt`, extract it, and put the `finterion`
 binary (`finterion.exe` on Windows) on your PATH.
@@ -16,13 +17,13 @@ the archive against the published SHA-256 before installing it.
 
 ### macOS and Linux
 ```sh
-curl -fsSLo install.sh https://github.com/Finterion/finterion-cli/releases/latest/download/install.sh
+curl -fsSLo install.sh https://get.finterion.com/cli
 sh install.sh
 ```
 
 ### Windows (PowerShell)
 ```powershell
-Invoke-WebRequest https://github.com/Finterion/finterion-cli/releases/latest/download/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://get.finterion.com/cli.ps1 -OutFile install.ps1
 .\install.ps1
 ```
 
