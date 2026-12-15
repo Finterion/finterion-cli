@@ -108,6 +108,47 @@ other profiles or the website's default organization. An asterisk marks the
 current selection in the list; `whoami` reports `current_organization_id` in
 JSON. Selection does not grant membership or change server-side permissions.
 
+## Signal experiments
+
+```sh
+finterion research experiment init --file experiment.json
+# Edit the template's name, asset, date ranges, indicators and conditions.
+finterion research experiment validate --file experiment.json
+finterion research experiment create --file experiment.json --output json
+finterion research experiment list --limit 20 --output json
+finterion research experiment list --limit 20 --page-token '<next_token>'
+```
+
+`init` works offline and never overwrites an existing file. The file is a JSON
+object with `name`, `description`, optional `algorithm_id`, and `definition`;
+`run_configuration` can also be supplied when saving. Definitions use the same
+version-2 format as the website.
+
+`validate` sends the definition to the server compiler and returns candidate and
+batch estimates, including variants for multiple decision timeframes in JSON
+output. It does not save an experiment, validate execution settings or reserve
+market data. The create endpoint remains authoritative for all save metadata.
+`create` saves the experiment and prints its ID, revision and website URL.
+Identical content uses the same server-generated identity, so retrying does not
+silently create another experiment. None of these commands starts compute.
+
+Listing returns one workspace page, loads its experiment metadata, and exposes
+`next_token` for the next request. Treat the token as opaque; an empty page can
+still have a next token. Use the same organization and limit when continuing.
+
+Remote operations use the selected organization and existing browser-login PAT.
+They require Signal Research access; creation additionally requires
+`CREATE_ALGORITHM` (or administrator privileges). Restricted PATs need
+`research:read` for validation/listing or `research:write` for creation;
+`research:write` also permits these reads. `market-data:read` alone is not enough.
+This requires the matching web-gateway research PAT support to be deployed.
+Run, update, delete, assets, catalog and standalone get commands are not included.
+
+Production website links use `https://finterion.com`; loopback API profiles use
+`http://localhost:3000`. For another environment, pass
+`create --website-url https://your-website.example`. This changes only the
+displayed link, not the API destination or authentication.
+
 ## Configuration
 
 | Source | Example |
