@@ -71,6 +71,7 @@ func NewRootCommand(bi BuildInfo) *cobra.Command {
 		newWhoamiCommand(),
 		newOrganizationCommand(),
 		newBacktestCommand(),
+		newResearchCommand(),
 		newConfigCommand(),
 		newProfilesCommand(),
 	)
